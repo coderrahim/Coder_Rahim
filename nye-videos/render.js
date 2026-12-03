@@ -6,6 +6,6 @@ const srv=http.createServer((q,s)=>{let p=path.join(root,decodeURIComponent(q.ur
 const pg=await b.newPage({viewport:{width:1920,height:1080}});pg.on('console',m=>console.log('C:',m.text()));pg.on('pageerror',e=>console.log('E:',e.message));
 await pg.goto(`http://localhost:8765/${dir}/`);await pg.waitForFunction('window.ready',null,{timeout:60000});
 fs.mkdirSync(out,{recursive:true});
-const times=mode==='test'?[1,3,8,13,16.5,17.5,19.5]:[...Array(600).keys()].map(i=>i/30);
+const times=mode==='test'?(process.env.TT||'1,3,8,13,16.5,17.5,19.5').split(',').map(Number):[...Array(600).keys()].map(i=>i/30);
 for(let i=0;i<times.length;i++){await pg.evaluate(t=>renderAt(t),times[i]);await pg.screenshot({path:`${out}/f${String(i).padStart(4,'0')}.png`});if(i%50==0)console.log('frame',i);}
 await b.close();srv.close();})();

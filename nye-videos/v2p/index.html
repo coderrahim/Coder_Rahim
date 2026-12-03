@@ -1,0 +1,89 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import {THREE,setup,keyLight,mat,partMesh,makeMarble,makeMarker,makeHalo,celebration,makeUI,frameStats,checkerTex,textTex,ease,rnd} from '../common/stage.mjs';
+import {build,kinPose,GATE_T,FINISH_Y,R,HWX,DEPTH} from './scene.mjs';
+const race=await (await fetch('./race.json')).json();
+const F=race.frames,NF=F.length,FPS=30;
+const {renderer,scene,camera}=setup({skyLow:[.35,.12,.3],skyMid:[.08,.04,.18],skyTop:[.01,.01,.04]});
+const sun=keyLight(scene,30);
+const ui=makeUI({accent:'#ffd84a'});
+
+// --- backdrop: city skyline far behind ---
+{const wc=document.createElement('canvas');wc.width=64;wc.height=128;const x=wc.getContext('2d');x.fillStyle='#14122a';x.fillRect(0,0,64,128);
+ for(let i=0;i<4;i++)for(let j=0;j<10;j++)if(rnd()<.5){x.fillStyle=rnd()<.6?'#ffd27a':'#9fd0ff';x.fillRect(4+i*15,4+j*12,9,7);}
+ const t=new THREE.CanvasTexture(wc);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.7});
+ for(let i=0;i<120;i++){const h=15+rnd()*45,w=6+rnd()*10;const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),m);b.position.set((rnd()-.5)*260,-62+h/2,-70-rnd()*90);scene.add(b);}
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshStandardMaterial({color:0x100c1e,roughness:1}));g.rotation.x=-Math.PI/2;g.position.y=-62;scene.add(g);}
+
+// --- board parts ---
+const backTex=(()=>{const c=document.createElement('canvas');c.width=512;c.height=2048;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,2048);g.addColorStop(0,'#1a1040');g.addColorStop(1,'#0a0618');x.fillStyle=g;x.fillRect(0,0,512,2048);
+ for(let i=0;i<900;i++){x.fillStyle=`rgba(255,${200+rnd()*55|0},120,${.2+rnd()*.6})`;const s=rnd()*3+1;x.fillRect(rnd()*512,rnd()*2048,s,s);}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;})();
+const MAT={
+ back:new THREE.MeshStandardMaterial({map:backTex,roughness:.7,emissive:0xffffff,emissiveMap:backTex,emissiveIntensity:.25}),
+ glass:new THREE.MeshPhysicalMaterial({color:0xcfe8ff,roughness:.02,transparent:true,opacity:.07,depthWrite:false}),
+ frame:new THREE.MeshPhysicalMaterial({color:0xf5c542,metalness:1,roughness:.22,clearcoat:1}),
+ peg:new THREE.MeshPhysicalMaterial({color:0xffd86b,metalness:1,roughness:.15,emissive:0x664400,emissiveIntensity:.5}),
+ gate:mat(0x33dd66,.6),stopper:mat(0x33ff88,.7),bump:mat(0xff8a1f,.4),bumper:mat(0xff3355,.55),funnel:mat(0xffd84a,.35),floor:mat(0x222233,.1),
+};
+const shelfMats=[mat(0x2ee6ff,.3),mat(0xff5ad1,.3)];
+const kinMeshes=[];let sk=0;
+for(const p of build(()=>.5).parts){
+ let m=p.role==='shelf'?shelfMats[(sk++)%2]:p.role==='wheel'?mat(p.spin>0?0xff3ea5:0x2ee6ff,.5):MAT[p.role]||mat(0xffffff);
+ const g=partMesh(p,m);
+ if(p.role==='glass'||p.role==='back')g.traverse(o=>o.castShadow=false);
+ if(p.role==='bumper'){const ring=new THREE.Mesh(new THREE.TorusGeometry(p.r+.01,.05,8,32),new THREE.MeshBasicMaterial({color:0xffffff}));ring.position.set(p.pos[0],p.pos[1],DEPTH+.02);scene.add(ring);}
+ if(p.role==='peg'){}
+ scene.add(g);if(p.kin)kinMeshes.push({p,g});
+}
+// neon edge strips on the frame
+for(const s of[-1,1]){const n=new THREE.Mesh(new THREE.BoxGeometry(.08,47,.08),new THREE.MeshBasicMaterial({color:s<0?0xffd84a:0xff5ad1}));n.position.set(s*(HWX+.42),-19.5,DEPTH+.25);scene.add(n);}
+// finish laser + sign
+{const l=new THREE.Mesh(new THREE.BoxGeometry(HWX*2,.06,.06),new THREE.MeshBasicMaterial({color:0xff2255}));l.position.set(0,FINISH_Y,DEPTH+.2);scene.add(l);
+ const ch=new THREE.Mesh(new THREE.PlaneGeometry(HWX*2,.5),new THREE.MeshStandardMaterial({map:checkerTex(40,2,8),roughness:.5}));ch.position.set(0,FINISH_Y,-DEPTH+.01);scene.add(ch);
+ for(const s of[-1,1]){const sg=new THREE.Mesh(new THREE.PlaneGeometry(4,.8),new THREE.MeshBasicMaterial({map:textTex('FINISH',{bg:'#ff2255'})}));sg.position.set(s*(HWX+2.7),FINISH_Y,DEPTH+.1);scene.add(sg);}}
+// top sign
+{const sg=new THREE.Mesh(new THREE.PlaneGeometry(9,1.6),new THREE.MeshBasicMaterial({map:textTex('HAPPY 2027',{bg:null,fg:'#ffd84a',font:'bold 120px Arial Black'}),transparent:true}));sg.position.set(0,4.6,-DEPTH-.05);scene.add(sg);}
+
+// --- marbles ---
+const balls=[0,1,2,3].map(i=>{const m=makeMarble(i,R);scene.add(m);return m;});
+const markers=[0,1,2,3].map(i=>makeMarker(scene,i,1.1));
+const halo=makeHalo(scene,R*1.9);
+const lights=[0xff2a2a,0xffd21a,0x22dd55,0xa34dff].map(c=>{const l=new THREE.PointLight(c,2.5,4,2);scene.add(l);return l;});
+const ft=race.ft,win=race.rank[0];
+const lastFt=Math.max(...ft);
+const P=f=>[0,1,2,3].map(i=>new THREE.Vector3(F[f][i*7],F[f][i*7+1],F[f][i*7+2]));
+const cele=celebration(scene,new THREE.Vector3(0,-38,1.5),[0xff2a2a,0xffd21a,0x22dd55,0xa34dff][win],{spread:9,height:4,fwDist:30,fwHeight:12});
+
+window.renderAt=function(t){
+ const f=Math.min(NF-1,Math.round(t*FPS)),fr=F[f];
+ kinMeshes.forEach(({p,g})=>{const ps=kinPose(p,t);g.position.set(...ps.pos);g.quaternion.set(ps.quat.x,ps.quat.y,ps.quat.z,ps.quat.w);});
+ balls.forEach((b,i)=>{b.position.set(fr[i*7],fr[i*7+1],fr[i*7+2]);b.quaternion.set(fr[i*7+3],fr[i*7+4],fr[i*7+5],fr[i*7+6]);
+  lights[i].position.set(b.position.x,b.position.y,b.position.z+.8);
+  const big=i===win&&t>ft[i]?1+ease((t-ft[i])/.5)*1.1:1;markers[i].scale.setScalar(big);
+  markers[i].position.set(b.position.x,b.position.y+.85+Math.sin(t*5+i)*.06,DEPTH+.45);markers[i].rotation.y=t*2;});
+ halo.visible=t>ft[win];if(halo.visible){halo.position.set(balls[win].position.x,balls[win].position.y,DEPTH+.3);halo.scale.setScalar(1+.08*Math.sin(t*8));}
+ // camera
+ const st=frameStats(P,f,NF,14);
+ if(t<GATE_T){const a=ease(t/GATE_T);camera.position.set(3.5-a*2,2.5-a*1.2,12-a*2.5);camera.lookAt(0,-.5-a*1.5,0);}
+ else{const endK=ease((t-lastFt-.2)/1.5);
+  const cy=st.c.y,need=Math.max(9.5,(st.span.y/2+2.4)/Math.tan(22.5*Math.PI/180));
+  const intro=new THREE.Vector3(1.5,1.3,9.5),cp=new THREE.Vector3(st.c.x*.4+need*.18,cy+need*.08,need);
+  const blend=ease((t-GATE_T)/.8);
+  const pos=intro.lerp(cp,blend);
+  const endPos=new THREE.Vector3(1.6,-40.6,9.2);pos.lerp(endPos,endK);
+  camera.position.copy(pos);camera.lookAt(new THREE.Vector3(st.c.x*.4,cy,0).lerp(new THREE.Vector3(0,-43.1,0),endK));}
+ sun.position.set(st.c.x+10,st.c.y+20,25);sun.target.position.copy(st.c);
+ cele.update(t-ft[win]);
+ // UI
+ ui.title(t<GATE_T?'MIDNIGHT MARBLE DROP':'');
+ ui.countdown(t,0,.55,'GO!');
+ const rows=[0,1,2,3].map(i=>({i,done:ft[i]<=t,y:fr[i*7+1]})).sort((a,b)=>a.done&&b.done?ft[a.i]-ft[b.i]:a.done?-1:b.done?1:a.y-b.y)
+  .map((r,k)=>({i:r.i,text:r.done?'✔':'',gold:r.done&&k===0}));
+ ui.board(rows,t>GATE_T);
+ ui.win(win,t-ft[win]-.8);
+ renderer.render(scene,camera);
+};
+window.ready=true;
+</script></body></html>

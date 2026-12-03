@@ -1,0 +1,90 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import {THREE,setup,keyLight,mat,makeMarble,makeMarker,makeHalo,celebration,makeUI,ease,rnd} from '../common/stage.mjs';
+import {COLORS,NAMES,CSS} from '../common/math.mjs';
+import {build,kinPose,GATE_T,MIDNIGHT,CR,R} from './scene.mjs';
+const race=await (await fetch('./race.json')).json();
+const F=race.frames,NF=F.length,FPS=30,OUT=race.out,win=race.rank[0];
+const {renderer,scene,camera}=setup({skyLow:[.4,.15,.35],skyMid:[.09,.04,.22],skyTop:[.01,.01,.05],exposure:1.1,fov:42});
+const sun=keyLight(scene,14);
+const ui=makeUI({accent:'#ffd84a'});
+const clk=document.createElement('div');clk.style.cssText="position:absolute;bottom:34px;right:40px;font:bold 64px 'Courier New',monospace;color:#ffd84a;background:rgba(0,0,0,.55);padding:8px 26px;border-radius:18px;text-shadow:0 0 20px #ffb000";document.getElementById('ui').appendChild(clk);
+
+// city far below
+{const wc=document.createElement('canvas');wc.width=64;wc.height=128;const x=wc.getContext('2d');x.fillStyle='#14122a';x.fillRect(0,0,64,128);
+ for(let i=0;i<4;i++)for(let j=0;j<10;j++)if(rnd()<.55){x.fillStyle=rnd()<.6?'#ffd27a':'#9fd0ff';x.fillRect(4+i*15,4+j*12,9,7);}
+ const t=new THREE.CanvasTexture(wc);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.8});
+ for(let i=0;i<320;i++){const r=25+rnd()*220,a=rnd()*6.283,h=10+rnd()*rnd()*45,w=5+rnd()*9;const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),m);b.position.set(Math.cos(a)*r,-70+h/2,Math.sin(a)*r);scene.add(b);}
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(1500,1500),new THREE.MeshStandardMaterial({color:0x100c1e,roughness:1}));g.rotation.x=-Math.PI/2;g.position.y=-70;scene.add(g);
+ // clock tower column under the face
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(1.2,2.2,66,24),new THREE.MeshStandardMaterial({color:0x3a2e4a,roughness:.7}));col.position.y=-37;scene.add(col);}
+
+// clock face texture
+const faceTex=(()=>{const S=2048,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');const C=S/2;
+ const g=x.createRadialGradient(C,C,0,C,C,C);g.addColorStop(0,'#fff8e6');g.addColorStop(.85,'#f1e2bd');g.addColorStop(1,'#c9a75a');x.fillStyle=g;x.fillRect(0,0,S,S);
+ x.strokeStyle='#5a4320';for(let k=0;k<60;k++){const a=k/60*2*Math.PI,r1=C*.93,r2=C*(k%5?.89:.84);x.lineWidth=k%5?6:16;x.beginPath();x.moveTo(C+Math.sin(a)*r1,C-Math.cos(a)*r1);x.lineTo(C+Math.sin(a)*r2,C-Math.cos(a)*r2);x.stroke();}
+ const RN=['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'];x.fillStyle='#3b2a12';x.font='bold 150px Georgia';x.textAlign='center';x.textBaseline='middle';
+ RN.forEach((n,k)=>{const a=k/12*2*Math.PI,r=C*.72;x.save();x.translate(C+Math.sin(a)*r,C-Math.cos(a)*r);x.rotate(a);x.fillText(n,0,0);x.restore();});
+ x.font='italic bold 90px Georgia';x.fillStyle='#8a6a2a';x.fillText('Happy New Year',C,C+C*.34);x.font='bold 120px Georgia';x.fillText('2027',C,C+C*.5);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;})();
+const gold=new THREE.MeshPhysicalMaterial({color:0xf5c542,metalness:1,roughness:.2,clearcoat:1});
+const clock=new THREE.Group();scene.add(clock);
+{const face=new THREE.Mesh(new THREE.CylinderGeometry(CR,CR,.6,96),[new THREE.MeshStandardMaterial({color:0x3a2a18,roughness:.5,metalness:.4}),new THREE.MeshStandardMaterial({color:0xf1e2bd,roughness:.45}),new THREE.MeshStandardMaterial({color:0x222222})]);
+ face.position.y=-.3;face.receiveShadow=true;face.castShadow=true;clock.add(face);
+ // UV of cylinder top maps the texture centered; rotate so XII points to -z
+ const dial=new THREE.Mesh(new THREE.CircleGeometry(CR-.05,96),new THREE.MeshStandardMaterial({map:faceTex,roughness:.45}));dial.rotation.x=-Math.PI/2;dial.position.y=.004;dial.receiveShadow=true;clock.add(dial);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(CR-.09,.14,16,120),gold);rim.rotation.x=Math.PI/2;rim.position.y=.14;rim.castShadow=true;clock.add(rim);
+ const rim2=new THREE.Mesh(new THREE.TorusGeometry(CR+.05,.12,12,120),gold);rim2.rotation.x=Math.PI/2;rim2.position.y=-.3;clock.add(rim2);
+ const pin=new THREE.Mesh(new THREE.CylinderGeometry(.45,.5,.9,32),gold);pin.position.y=.45;pin.castShadow=true;clock.add(pin);
+ for(let k=0;k<4;k++){const a=k*Math.PI/2;const b=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,.6,32),mat(0xff3355,.5));b.position.set(Math.cos(a)*4.1,.3,-Math.sin(a)*4.1);b.castShadow=true;clock.add(b);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.46,.05,8,32),new THREE.MeshBasicMaterial({color:0xffffff}));ring.rotation.x=Math.PI/2;ring.position.set(b.position.x,.61,b.position.z);clock.add(ring);}
+ // lights around the rim
+ for(let k=0;k<48;k++){const a=k/48*2*Math.PI;const l=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:[0xffd84a,0xff5ad1,0x6fd8ff][k%3]}));l.position.set(Math.cos(a)*(CR+.05),-.12,Math.sin(a)*(CR+.05));clock.add(l);}}
+// hands
+const parts=build(()=>.5).parts;const hands=parts.filter(p=>p.role==='hand').map(p=>{const g=new THREE.Group();const c=p.compound[0];
+ const bar=new THREE.Mesh(new THREE.BoxGeometry(p.half[0]*2,p.half[1]*2,p.half[2]*2),gold);bar.position.set(...c.offset);bar.castShadow=true;g.add(bar);
+ const tip=new THREE.Mesh(new THREE.ConeGeometry(p.half[2]*2.2,.7,4),gold);tip.rotation.z=-Math.PI/2;tip.position.set(c.offset[0]+p.half[0]+.3,c.offset[1],0);g.add(tip);
+ const orn=new THREE.Mesh(new THREE.TorusGeometry(p.half[2]*2,.06,8,24),gold);orn.position.set(c.offset[0]+p.half[0]*.5,c.offset[1],0);orn.rotation.x=Math.PI/2;g.add(orn);
+ scene.add(g);return{p,g};});
+const clockPart=parts.find(p=>p.role==='clock');
+
+const balls=[0,1,2,3].map(i=>{const m=makeMarble(i,R);scene.add(m);return m;});
+const markers=[0,1,2,3].map(i=>makeMarker(scene,i,1.2));
+const halo=makeHalo(scene,R*1.9);
+const lights=COLORS.map(c=>{const l=new THREE.PointLight(c,2.5,4,2);scene.add(l);return l;});
+const cele=celebration(scene,new THREE.Vector3(0,0,0),COLORS[win],{spread:10,height:6,fwDist:30,fwHeight:16});
+const sortedOut=[...OUT].sort((a,b)=>a-b);
+
+window.renderAt=function(t){
+ const f=Math.min(NF-1,Math.round(t*FPS)),fr=F[f];
+ const cp=kinPose(clockPart,t);clock.quaternion.set(cp.quat.x,cp.quat.y,cp.quat.z,cp.quat.w);
+ hands.forEach(({p,g})=>{const ps=kinPose(p,t);g.position.set(...ps.pos);g.quaternion.set(ps.quat.x,ps.quat.y,ps.quat.z,ps.quat.w);});
+ balls.forEach((b,i)=>{b.position.set(fr[i*7],fr[i*7+1],fr[i*7+2]);b.quaternion.set(fr[i*7+3],fr[i*7+4],fr[i*7+5],fr[i*7+6]);b.visible=b.position.y>-40;
+  lights[i].position.copy(b.position).add(new THREE.Vector3(0,.7,0));
+  const big=i===win&&t>MIDNIGHT?1+ease((t-MIDNIGHT)/.5)*1.1:1;markers[i].scale.setScalar(big);
+  markers[i].visible=b.position.y>-6;markers[i].position.copy(b.position).add(new THREE.Vector3(0,1.1+Math.sin(t*5+i)*.08,0));markers[i].rotation.y=t*2;});
+ halo.visible=t>MIDNIGHT;if(halo.visible){halo.position.copy(balls[win].position);halo.lookAt(camera.position);halo.scale.setScalar(1+.08*Math.sin(t*8));}
+ // camera: slow orbit around the clock; dips toward a falling marble briefly; push in on the survivor after midnight
+ const a=.55+t*.06;let pos=new THREE.Vector3(Math.sin(a)*15.5,12.5-ease((t-2)/3)*1.5,Math.cos(a)*15.5),look=new THREE.Vector3(0,-.4,0);
+ if(t<GATE_T){const k=ease(t/GATE_T);pos=new THREE.Vector3(Math.sin(a)*(9+k*6.5),17-k*4.5,Math.cos(a)*(9+k*6.5));}
+ if(t>MIDNIGHT+.6){const k=ease((t-MIDNIGHT-.6)/1.8),w=balls[win].position;const d=new THREE.Vector3(pos.x,0,pos.z).normalize();
+  pos.lerp(w.clone().addScaledVector(d,4.2).add(new THREE.Vector3(0,3.4,0)),k*.85);look.lerp(w,k*.85);}
+ camera.position.copy(pos);camera.lookAt(look);
+ sun.position.set(8,22,10);sun.target.position.set(0,0,0);
+ cele.update(t-MIDNIGHT);
+ // UI
+ ui.title(t<GATE_T?'MIDNIGHT CLOCK KNOCKOUT':'',t<GATE_T?'Last marble on the clock at midnight wins!':'');
+ const justOut=[0,1,2,3].find(i=>t>=OUT[i]&&t<OUT[i]+1.4);
+ if(t>=GATE_T){const sub=document.getElementById('sub');const hny=t>=MIDNIGHT;sub.textContent=hny?'HAPPY NEW YEAR!':justOut!==undefined?NAMES[justOut]+' IS OUT!':'';sub.style.color=hny?'#ffd84a':justOut!==undefined?CSS[justOut]:'#ffe9a8';sub.style.fontSize='64px';sub.style.top='50px';}
+ ui.countdown(t,0,.55,'GO!');
+ const rem=Math.max(0,MIDNIGHT-t);clk.textContent=t<MIDNIGHT?`23:59:${(60-rem).toFixed(1).padStart(4,'0')}`:'00:00:00';
+ clk.style.color=t>=MIDNIGHT?'#fff':rem<5?'#ff5a5a':'#ffd84a';
+ const rows=[0,1,2,3].map(i=>({i,o:OUT[i]<=t?OUT[i]:99})).sort((a,b)=>b.o-a.o||a.i-b.i).map((r,k)=>({i:r.i,text:r.o<99?'OUT':'',out:r.o<99,gold:t>=race.ann&&k===0}));
+ ui.board(rows,t>GATE_T);
+ ui.win(win,t-MIDNIGHT-.3);
+ renderer.render(scene,camera);
+};
+window.ready=true;
+</script></body></html>

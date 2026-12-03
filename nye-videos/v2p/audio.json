@@ -1,0 +1,57 @@
+{
+ "duration": 20,
+ "bpm": 124,
+ "root": 62,
+ "prog": [
+  [
+   0,
+   "m"
+  ],
+  [
+   -4,
+   "M"
+  ],
+  [
+   3,
+   "M"
+  ],
+  [
+   -2,
+   "M"
+  ]
+ ],
+ "go": 1.65,
+ "countdown": [
+  0,
+  0.55
+ ],
+ "win": 14.6,
+ "fireworks": [
+  14.8,
+  15.2,
+  15.6,
+  16.0,
+  16.4,
+  16.8,
+  17.2,
+  17.6
+ ],
+ "cheer": 14.6,
+ "lead": "bell",
+ "panBy": "x",
+ "rollNorm": 9,
+ "extra": [
+  {
+   "t": 2.2,
+   "type": "whoosh",
+   "gain": 0.4
+  }
+ ],
+ "impactGain": {
+  "shelf": 0.6,
+  "frame": 0.5,
+  "back": 0.4,
+  "glass": 0.4,
+  "floor": 0.6
+ }
+}
